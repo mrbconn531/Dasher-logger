@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Dasher MicroNav Logger</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #121212; color: #e0e0e0; margin: 0; padding: 16px; }
+    h2 { margin-top: 0; font-size: 1.2rem; color: #00e676; }
+    label { display: block; margin: 10px 0 4px; font-size: 0.85rem; color: #a0a0a0; }
+    input, select, textarea, button {
+      width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #333;
+      background: #1e1e1e; color: #fff; font-size: 1rem; margin-bottom: 8px;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: #00e676; }
+    .btn-gps { background: #2979ff; color: #fff; font-weight: bold; border: none; margin-bottom: 12px; }
+    .btn-save { background: #00e676; color: #000; font-weight: bold; border: none; margin-top: 10px; }
+    .btn-export { background: #ff9100; color: #000; font-weight: bold; border: none; margin-top: 8px; }
+    .badge { font-size: 0.8rem; padding: 4px 8px; background: #2a2a2a; border-radius: 4px; display: inline-block; margin-bottom: 8px; }
+    #logPreview { font-family: monospace; font-size: 0.75rem; background: #000; padding: 10px; border-radius: 6px; height: 120px; overflow-y: scroll; white-space: pre-wrap; word-break: break-all; margin-top: 12px; }
+  </style>
+</head>
+<body>
+
+  <h2>📍 Field Pin Logger</h2>
+
+  <label>Complex Name</label>
+  <input type="text" id="complexName" placeholder="e.g., Oakridge Apartments">
+
+  <button type="button" class="btn-gps" onclick="captureGPS()">📡 Auto-Capture Current GPS</button>
+  <div id="gpsStatus" class="badge">GPS: Not acquired</div>
+
+  <input type="hidden" id="lat">
+  <input type="hidden" id="lng">
+
+  <label>Entry Type</label>
+  <select id="entryType" onchange="toggleFields()">
+    <option value="building">Building / Breezeway</option>
+    <option value="access_gate">Gate / Access Point</option>
+    <option value="ideal_parking">Ideal Parking Spot</option>
+    <option value="hazard">Safety Hazard / Dark Area</option>
+  </select>
+
+  <!-- Dynamic Fields -->
+  <div id="buildingFields">
+    <label>Building Label & Unit Range</label>
+    <input type="text" id="bldgLabel" placeholder="e.g., Bldg 4 (Units 401-416)">
+  </div>
+
+  <div id="gateFields" style="display:none;">
+    <label>Gate Code / Instructions</label>
+    <input type="text" id="gateCode" placeholder="e.g., #4821 or Call last name">
+  </div>
+
+  <label>Notes & Safety Info</label>
+  <textarea id="notes" rows="2" placeholder="e.g., Unmarked visitor spots, pitch dark stairs, gate opens inward"></textarea>
+
+  <button type="button" class="btn-save" onclick="saveEntry()">💾 Save Pin to Storage</button>
+  <button type="button" class="btn-export" onclick="exportData()">📤 Copy All as JSON</button>
+
+  <div id="logPreview">Stored entries will appear here...</div>
+
+  <script>
+    let entries = JSON.parse(localStorage.getItem('microNavPins') || '[]');
+    updatePreview();
+
+    function captureGPS() {
+      const status = document.getElementById('gpsStatus');
+      status.innerText = "Acquiring precision GPS...";
+      if (!navigator.geolocation) {
+        status.innerText = "GPS not supported on device.";
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById('lat').value = pos.coords.latitude.toFixed(6);
+          document.getElementById('lng').value = pos.coords.longitude.toFixed(6);
+          status.innerText = `GPS: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)} (±${Math.round(pos.coords.accuracy)}m)`;
+          status.style.color = "#00e676";
+        },
+        (err) => {
+          status.innerText = "GPS Error: " + err.message;
+          status.style.color = "#ff5252";
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }
+
+    function toggleFields() {
+      const type = document.getElementById('entryType').value;
+      document.getElementById('buildingFields').style.display = (type === 'building') ? 'block' : 'none';
+      document.getElementById('gateFields').style.display = (type === 'access_gate') ? 'block' : 'none';
+    }
+
+    function saveEntry() {
+      const lat = parseFloat(document.getElementById('lat').value);
+      const lng = parseFloat(document.getElementById('lng').value);
+
+      if (!lat || !lng) {
+        alert("Please tap 'Auto-Capture Current GPS' first.");
+        return;
+      }
+
+      const item = {
+        timestamp: new Date().toISOString(),
+        complex: document.getElementById('complexName').value.trim() || 'Unknown Complex',
+        type: document.getElementById('entryType').value,
+        coordinates: [lng, lat],
+        bldg: document.getElementById('bldgLabel').value.trim(),
+        gateCode: document.getElementById('gateCode').value.trim(),
+        notes: document.getElementById('notes').value.trim()
+      };
+
+      entries.push(item);
+      localStorage.setItem('microNavPins', JSON.stringify(entries));
+      
+      // Clear specific fields for next log
+      document.getElementById('bldgLabel').value = '';
+      document.getElementById('gateCode').value = '';
+      document.getElementById('notes').value = '';
+      updatePreview();
+    }
+
+    function updatePreview() {
+      document.getElementById('logPreview').innerText = JSON.stringify(entries, null, 2);
+    }
+
+    function exportData() {
+      if (entries.length === 0) {
+        alert("No entries to copy.");
+        return;
+      }
+      navigator.clipboard.writeText(JSON.stringify(entries, null, 2))
+        .then(() => alert("Copied all pin data to clipboard! You can paste it into a file or database."));
+    }
+  </script>
+</body>
+</html>
